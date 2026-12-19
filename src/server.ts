@@ -2,6 +2,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { Config } from './config.ts';
 import { Store } from './db.ts';
+import { handleLedger } from './ledger.ts';
 import { loadPricing } from './pricing.ts';
 import type { PricingTable } from './pricing.ts';
 import { matchRoute, proxyRequest, sendJson } from './proxy.ts';
@@ -42,6 +43,8 @@ export function createApp(config: Config, options: AppOptions = {}): App {
       sendJson(res, 200, { ok: true });
       return;
     }
+
+    if (handleLedger({ config, store }, url, req, res)) return;
 
     const route = matchRoute(url.pathname);
     if (route) {

@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS requests (
 );
 CREATE INDEX IF NOT EXISTS idx_requests_ts ON requests (ts);
 CREATE INDEX IF NOT EXISTS idx_requests_feature_ts ON requests (feature, ts);
+CREATE INDEX IF NOT EXISTS idx_requests_feature_fingerprint_ts ON requests (feature, fingerprint, ts);
 
 -- Only populated when body storage is explicitly enabled.
 CREATE TABLE IF NOT EXISTS bodies (

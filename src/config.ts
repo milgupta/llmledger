@@ -17,6 +17,11 @@ export interface Config {
   maxBodyBytes: number;
   /** Suppress the per-request log line. */
   quiet: boolean;
+  /**
+   * When set, the dashboard and ledger API require HTTP Basic auth with this
+   * value as the password (any username). Proxied provider traffic is unaffected.
+   */
+  dashboardToken: string | null;
 }
 
 /** pricing.json shipped at the package root (one level above src/ or dist/). */
@@ -35,5 +40,6 @@ export function defaultConfig(): Config {
     storeBodies: false,
     maxBodyBytes: 32 * 1024 * 1024,
     quiet: false,
+    dashboardToken: null,
   };
 }
