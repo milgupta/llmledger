@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import type { StatementSync } from 'node:sqlite';
 
 export type Provider = 'openai' | 'anthropic';
 
@@ -93,6 +94,7 @@ INSERT INTO requests (
 export class Store {
   readonly db: DatabaseSync;
   readonly path: string;
+  private readonly insertStatement: StatementSync;
 
   constructor(path: string) {
     this.path = path;
@@ -101,6 +103,7 @@ export class Store {
     this.db.exec('PRAGMA foreign_keys = ON');
     this.db.exec('PRAGMA busy_timeout = 5000');
     this.migrate();
+    this.insertStatement = this.db.prepare(INSERT);
   }
 
   private migrate(): void {
@@ -117,27 +120,25 @@ export class Store {
 
   /** Insert a request row (and optionally its bodies). Returns the new row id. */
   insertRequest(r: RequestRecord, bodies?: StoredBodies): number {
-    const result = this.db
-      .prepare(INSERT)
-      .run(
-        r.ts,
-        r.provider,
-        r.endpoint,
-        r.model,
-        r.feature,
-        r.user,
-        r.status,
-        r.error,
-        r.stream ? 1 : 0,
-        Math.round(r.latency_ms),
-        r.ttfb_ms === null ? null : Math.round(r.ttfb_ms),
-        r.input_tokens,
-        r.output_tokens,
-        r.cached_tokens,
-        r.cache_write_tokens,
-        r.cost_usd,
-        r.fingerprint,
-      );
+    const result = this.insertStatement.run(
+      r.ts,
+      r.provider,
+      r.endpoint,
+      r.model,
+      r.feature,
+      r.user,
+      r.status,
+      r.error,
+      r.stream ? 1 : 0,
+      Math.round(r.latency_ms),
+      r.ttfb_ms === null ? null : Math.round(r.ttfb_ms),
+      r.input_tokens,
+      r.output_tokens,
+      r.cached_tokens,
+      r.cache_write_tokens,
+      r.cost_usd,
+      r.fingerprint,
+    );
     const id = Number(result.lastInsertRowid);
     if (bodies) {
       this.db
