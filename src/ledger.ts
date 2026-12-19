@@ -13,6 +13,7 @@ import {
   summary,
   timeseries,
 } from './queries.ts';
+import { analyseRegressions } from './regression.ts';
 import { parseSince } from './time.ts';
 
 export interface LedgerContext {
@@ -86,6 +87,16 @@ function api(ctx: LedgerContext, path: string, params: URLSearchParams): unknown
         model: params.get('model') ?? undefined,
         limit,
       }),
+    };
+  }
+
+  if (path === 'regressions') {
+    const since = sinceParam(params, '30d', now);
+    return {
+      since,
+      until: now,
+      thresholds: ctx.config.regression,
+      features: analyseRegressions(db, since, ctx.config.regression),
     };
   }
 

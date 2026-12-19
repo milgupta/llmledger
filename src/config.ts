@@ -1,4 +1,6 @@
 import { fileURLToPath } from 'node:url';
+import { DEFAULT_THRESHOLDS } from './regression.ts';
+import type { RegressionThresholds } from './regression.ts';
 
 export interface Config {
   host: string;
@@ -22,6 +24,8 @@ export interface Config {
    * value as the password (any username). Proxied provider traffic is unaffected.
    */
   dashboardToken: string | null;
+  /** Thresholds for flagging a prompt version as worse than its predecessor. */
+  regression: RegressionThresholds;
 }
 
 /** pricing.json shipped at the package root (one level above src/ or dist/). */
@@ -41,5 +45,6 @@ export function defaultConfig(): Config {
     maxBodyBytes: 32 * 1024 * 1024,
     quiet: false,
     dashboardToken: null,
+    regression: { ...DEFAULT_THRESHOLDS },
   };
 }
