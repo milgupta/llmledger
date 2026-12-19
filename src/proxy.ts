@@ -390,6 +390,9 @@ export async function proxyRequest(
   // Read attribution up front. These headers are dropped before forwarding.
   const feature = attribution(req.headers['x-ledger-feature']);
   const user = attribution(req.headers['x-ledger-user']);
+  // Optional explicit version label, for prompts whose system text varies per
+  // request (interpolated names, dates, retrieved context) and so never hashes the same.
+  const promptVersion = attribution(req.headers['x-ledger-prompt-version'], 64);
 
   let body: Buffer;
   try {
@@ -447,7 +450,7 @@ export async function proxyRequest(
     cached_tokens: info.usage?.cached_tokens ?? null,
     cache_write_tokens: info.usage?.cache_write_tokens ?? null,
     cost_usd: costFor(ctx.pricing, [requestModel, info.model], info.usage),
-    fingerprint: fingerprintRequest(route.provider, requestJson),
+    fingerprint: promptVersion ?? fingerprintRequest(route.provider, requestJson),
   };
 
   try {

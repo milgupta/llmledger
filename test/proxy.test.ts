@@ -194,6 +194,29 @@ test('x-ledger-* headers are stripped; credentials and other headers pass throug
   assert.equal(headers['host'], new URL(upstream.url).host);
 });
 
+test('x-ledger-prompt-version overrides the computed fingerprint and is not forwarded', async (t) => {
+  const upstream = await startMockUpstream((_req, res) => json(res, 200, OPENAI_CHAT_RESPONSE));
+  const ledger = await startApp(upstream.url);
+  t.after(async () => {
+    await ledger.close();
+    await upstream.close();
+  });
+
+  const templated = (name: string): unknown => ({
+    model: 'gpt-test',
+    messages: [{ role: 'system', content: `You are helping ${name}.` }],
+  });
+  await postJson(`${ledger.url}/openai/v1/chat/completions`, templated('Ann'), { 'x-ledger-prompt-version': 'greeter-v3' });
+  await postJson(`${ledger.url}/openai/v1/chat/completions`, templated('Bob'), { 'x-ledger-prompt-version': 'greeter-v3' });
+  await postJson(`${ledger.url}/openai/v1/chat/completions`, templated('Cy'));
+  await ledger.app.flush();
+
+  assert.equal(ledger.app.store.getRequest(1)?.fingerprint, 'greeter-v3');
+  assert.equal(ledger.app.store.getRequest(2)?.fingerprint, 'greeter-v3');
+  assert.equal(ledger.app.store.getRequest(3)?.fingerprint, hashPrompt('You are helping Cy.'));
+  assert.equal(upstream.requests[0]?.headers['x-ledger-prompt-version'], undefined);
+});
+
 test('API keys never reach the database file or the log, even with body storage on', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'llmledger-keys-'));
   const upstream = await startMockUpstream((_req, res) => json(res, 200, OPENAI_CHAT_RESPONSE));
