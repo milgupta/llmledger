@@ -20,6 +20,7 @@
   "files": [
     "dist",
     "pricing.json",
+    "llmledger.config.example.json",
     "README.md",
     "LICENSE"
   ],

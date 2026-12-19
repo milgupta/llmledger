@@ -1,0 +1,26 @@
+{
+  "_comment": "Copy to llmledger.config.json (git-ignored) and edit. Every key is optional; keys starting with _ are ignored.",
+  "host": "127.0.0.1",
+  "port": 4141,
+  "db": "llmledger.db",
+  "pricing": "pricing.json",
+  "upstreams": {
+    "openai": "https://api.openai.com",
+    "anthropic": "https://api.anthropic.com"
+  },
+  "storeBodies": false,
+  "budgets": {
+    "search": 50,
+    "support-chat": 200,
+    "*": 500
+  },
+  "regression": {
+    "minRequests": 20,
+    "latencyIncrease": 0.25,
+    "latencyMinDeltaMs": 100,
+    "outputTokensIncrease": 0.25,
+    "outputTokensMinDelta": 10,
+    "errorRateIncrease": 0.05,
+    "costIncrease": 0.2
+  }
+}

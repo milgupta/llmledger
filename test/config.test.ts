@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { BUNDLED_PRICING_PATH, defaultConfig, loadConfig } from '../src/config.ts';
 import { DEFAULT_THRESHOLDS } from '../src/regression.ts';
 
@@ -101,4 +102,13 @@ test('bad configuration is rejected with a message that names the problem', () =
     assert.throws(() => loadConfig({ cwd: dir, env: {}, flags: { port: 'abc' } }), /port must be an integer/);
     assert.throws(() => loadConfig({ cwd: dir, env: { LLMLEDGER_STORE_BODIES: 'maybe' } }), /expected a boolean/);
   });
+});
+
+test('the example config file in the repository is valid', () => {
+  const example = fileURLToPath(new URL('../llmledger.config.example.json', import.meta.url));
+  const config = loadConfig({ cwd: tmpdir(), configPath: example, env: {} });
+  assert.equal(config.port, 4141);
+  assert.equal(config.pricingPath, BUNDLED_PRICING_PATH);
+  assert.deepEqual(config.regression, DEFAULT_THRESHOLDS);
+  assert.deepEqual(Object.keys(config.budgets), ['search', 'support-chat', '*']);
 });
