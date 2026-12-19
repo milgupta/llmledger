@@ -32,7 +32,7 @@ Requires Node.js 22.18 or newer (it uses the built-in `node:sqlite` module and
 runs TypeScript directly).
 
 ```sh
-git clone <this repository's URL> llmledger
+git clone https://github.com/milgupta/llmledger.git
 cd llmledger
 node src/cli.ts start
 ```

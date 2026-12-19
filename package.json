@@ -38,5 +38,13 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/milgupta/llmledger.git"
+  },
+  "homepage": "https://github.com/milgupta/llmledger#readme",
+  "bugs": {
+    "url": "https://github.com/milgupta/llmledger/issues"
   }
 }
