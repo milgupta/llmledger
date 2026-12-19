@@ -162,8 +162,14 @@ export function send(url: string, options: SendOptions = {}): Promise<RawRespons
 }
 
 /** POST a JSON body through the proxy with the given extra headers. */
-export function postJson(url: string, payload: unknown, headers: http.OutgoingHttpHeaders = {}): Promise<RawResponse> {
+export function postJson(
+  url: string,
+  payload: unknown,
+  headers: http.OutgoingHttpHeaders = {},
+  extra: Pick<SendOptions, 'onChunk'> = {},
+): Promise<RawResponse> {
   return send(url, {
+    ...extra,
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
     body: JSON.stringify(payload),
