@@ -5,16 +5,30 @@
   "type": "module",
   "license": "MIT",
   "author": "Milan Gupta",
-  "keywords": ["llm", "proxy", "openai", "anthropic", "cost", "observability", "sqlite"],
+  "keywords": [
+    "llm",
+    "proxy",
+    "openai",
+    "anthropic",
+    "cost",
+    "observability",
+    "sqlite"
+  ],
   "bin": {
     "llmledger": "dist/cli.js"
   },
-  "files": ["dist", "pricing.json", "README.md", "LICENSE"],
+  "files": [
+    "dist",
+    "pricing.json",
+    "README.md",
+    "LICENSE"
+  ],
   "engines": {
     "node": ">=22.18.0"
   },
   "scripts": {
     "start": "node src/cli.ts start",
+    "demo": "node scripts/demo.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-assets.mjs",
     "test": "node --test \"test/**/*.test.ts\"",
