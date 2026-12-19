@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>llmledger</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f5f5f2;
+    --surface: #ffffff;
+    --surface-2: #f0f0ec;
+    --border: #e2e2dc;
+    --text: #191919;
+    --text-2: #666666;
+    --grid: #e9e9e4;
+    --series-1: #257de0;
+    --series-1-soft: #cce3fd;
+    --good: #0aac23;
+    --warning: #fbb315;
+    --critical: #dc3c3d;
+    --focus: #257de0;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #101010;
+      --surface: #191919;
+      --surface-2: #232323;
+      --border: #2e2e2e;
+      --text: #efefef;
+      --text-2: #9c9c9c;
+      --grid: #2a2a2a;
+      --series-1: #338ced;
+      --series-1-soft: #0e3d7e;
+      --focus: #6aabf1;
+      --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #101010;
+    --surface: #191919;
+    --surface-2: #232323;
+    --border: #2e2e2e;
+    --text: #efefef;
+    --text-2: #9c9c9c;
+    --grid: #2a2a2a;
+    --series-1: #338ced;
+    --series-1-soft: #0e3d7e;
+    --focus: #6aabf1;
+    --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--text);
+    font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 56px; }
+
+  header.top {
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+  .brand { font-size: 17px; font-weight: 650; letter-spacing: -0.01em; margin-right: auto; }
+  .brand span { color: var(--text-2); font-weight: 400; }
+  .status { color: var(--text-2); font-size: 12.5px; }
+
+  .seg { display: inline-flex; background: var(--surface-2); border-radius: 8px; padding: 2px; }
+  .seg button, .btn {
+    font: inherit; color: var(--text-2); background: transparent; border: 0;
+    padding: 5px 11px; border-radius: 6px; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 550; }
+  .btn { border: 1px solid var(--border); background: var(--surface); }
+  .seg button:hover, .btn:hover { color: var(--text); }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .tile, .card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow);
+  }
+  .tile { padding: 14px 16px; min-width: 0; }
+  .tile .label { color: var(--text-2); font-size: 12.5px; }
+  .tile .value { font-size: 26px; font-weight: 620; letter-spacing: -0.02em; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile .sub { color: var(--text-2); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .card { padding: 16px 18px 18px; margin-bottom: 12px; min-width: 0; }
+  .card > h2 { font-size: 14px; font-weight: 620; margin: 0; }
+  .card-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .card-head h2 { font-size: 14px; font-weight: 620; margin: 0; }
+  .card-head .hint { color: var(--text-2); font-size: 12.5px; margin-right: auto; }
+  .cols { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
+  .cols > .card { margin-bottom: 12px; }
+  .note { color: var(--text-2); font-size: 12.5px; margin: 10px 0 0; }
+  .empty { color: var(--text-2); padding: 18px 0 6px; }
+
+  .chart { position: relative; }
+  .chart svg { display: block; width: 100%; height: 220px; overflow: visible; }
+  .chart .grid { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+  .chart .axis-text { fill: var(--text-2); font-size: 11px; }
+  .chart .bar { fill: var(--series-1); }
+  .chart .hit { fill: transparent; }
+  .chart .hit:hover + .bar, .chart .hit.active + .bar { opacity: 0.78; }
+  .tooltip {
+    position: absolute; pointer-events: none; z-index: 2; min-width: 150px;
+    background: var(--surface); color: var(--text); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 12.5px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  }
+  .tooltip .t-title { color: var(--text-2); margin-bottom: 4px; }
+  .tooltip .t-row { display: flex; justify-content: space-between; gap: 16px; }
+  .tooltip .t-row b { font-weight: 600; }
+  .tooltip .key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; background: var(--series-1); margin-right: 6px; }
+
+  .table-wrap { overflow-x: auto; margin: 0 -18px; padding: 0 18px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 7px 8px 7px 0; white-space: nowrap; }
+  th:last-child, td:last-child { padding-right: 0; }
+  td.wrap { white-space: normal; }
+  td.wrap .badge { margin-bottom: 2px; white-space: nowrap; }
+  th { color: var(--text-2); font-weight: 500; font-size: 12.5px; border-bottom: 1px solid var(--border); }
+  td { border-bottom: 1px solid var(--grid); }
+  tr:last-child td { border-bottom: 0; }
+  th.num, td.num { text-align: right; padding-right: 10px; }
+  td.dim { color: var(--text-2); }
+  td.name { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .share { display: flex; align-items: center; gap: 8px; min-width: 120px; }
+  .share .track { flex: 1; height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+  .share .fill { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .share .pct { color: var(--text-2); font-size: 12.5px; width: 38px; text-align: right; }
+
+  details.asTable { margin-top: 8px; }
+  details.asTable summary { color: var(--text-2); font-size: 12.5px; cursor: pointer; width: fit-content; border-radius: 4px; }
+  details.asTable .table-wrap { max-height: 260px; overflow-y: auto; margin-top: 6px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px;
+    border: 1px solid var(--border); border-radius: 999px; font-size: 12px; color: var(--text); background: var(--surface);
+    margin-right: 4px;
+  }
+  .badge i { font-style: normal; font-size: 11px; line-height: 1; }
+  .badge.bad i { color: var(--critical); }
+  .badge.good i { color: var(--good); }
+  .badge.muted { color: var(--text-2); }
+  .badge.bad { border-color: color-mix(in srgb, var(--critical) 55%, var(--border)); }
+
+  .feature { border-top: 1px solid var(--border); padding-top: 12px; margin-top: 12px; }
+  .feature:first-of-type { border-top: 0; padding-top: 0; margin-top: 0; }
+  .feature h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+  .budget { margin-top: 14px; }
+  .budget:first-of-type { margin-top: 0; }
+  .budget .row { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+  .budget .row .who { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .budget .row .amt { color: var(--text-2); font-size: 12.5px; white-space: nowrap; }
+  .meter { height: 8px; background: var(--surface-2); border-radius: 4px; overflow: hidden; margin: 6px 0 4px; }
+  .meter div { height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+  .meter.warn div { background: var(--warning); }
+  .meter.over div { background: var(--critical); }
+  .budget .state { font-size: 12.5px; color: var(--text-2); }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px; }
+  .error-banner { background: var(--surface); border: 1px solid var(--critical); border-radius: 10px; padding: 10px 14px; margin-bottom: 12px; }
+
+  @media (max-width: 900px) {
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .cols { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header class="top">
+    <div class="brand">llmledger <span>/ spend &amp; prompt regressions</span></div>
+    <span class="status" id="status" aria-live="polite"></span>
+    <div class="seg" id="range" role="group" aria-label="Time range"></div>
+    <button class="btn" id="theme" type="button" title="Switch between light and dark">Theme</button>
+  </header>
+
+  <div id="error"></div>
+  <section class="tiles" id="tiles" aria-label="Summary"></section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Spend over time</h2>
+      <span class="hint" id="chart-hint"></span>
+    </div>
+    <div class="chart" id="chart"></div>
+    <details class="asTable"><summary>View as table</summary><div class="table-wrap" id="chart-table"></div></details>
+    <p class="note" id="unpriced" hidden></p>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <div class="card-head">
+        <h2>Breakdown</h2>
+        <span class="hint"></span>
+        <div class="seg" id="dimension" role="group" aria-label="Break down by"></div>
+      </div>
+      <div class="table-wrap" id="breakdown"></div>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <h2>Budgets</h2>
+        <span class="hint" id="budget-month"></span>
+      </div>
+      <div id="budgets"></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Prompt versions</h2>
+      <span class="hint" id="regression-hint"></span>
+    </div>
+    <div id="regressions"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>Recent requests</h2>
+      <span class="hint">Newest first. Times are in your local timezone.</span>
+    </div>
+    <div class="table-wrap" id="requests"></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  const API = '/_ledger/api/';
+  const RANGES = [['24h', '24 hours'], ['7d', '7 days'], ['30d', '30 days'], ['all', 'All time']];
+  const DIMENSIONS = [['feature', 'Feature'], ['user', 'User'], ['model', 'Model']];
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const state = { range: '7d', by: 'feature', series: null };
+
+  // ---- DOM helpers. All data reaches the page as text nodes, never as HTML. ----
+  const $ = (id) => document.getElementById(id);
+  function h(tag, attrs, ...children) {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs || {})) {
+      if (v === false || v == null) continue;
+      if (k === 'class') el.className = v;
+      else if (k === 'title') el.title = v;
+      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const c of children.flat()) if (c != null && c !== false) el.append(c);
+    return el;
+  }
+  function s(tag, attrs) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
+    return el;
+  }
+  const fill = (el, ...children) => { el.replaceChildren(...children.flat().filter((c) => c != null && c !== false)); return el; };
+
+  // ---- Formatting ----
+  const DASH = '\u2014';
+  function money(v) {
+    if (v == null) return DASH;
+    const a = Math.abs(v);
+    const digits = a === 0 ? 2 : a < 0.01 ? 5 : a < 1 ? 3 : 2;
+    return '$' + v.toLocaleString('en-US', { minimumFractionDigits: Math.min(digits, 2), maximumFractionDigits: digits });
+  }
+  function compact(v) {
+    if (v == null) return DASH;
+    if (Math.abs(v) < 1000) return String(Math.round(v));
+    return new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(v);
+  }
+  const int = (v) => (v == null ? DASH : Math.round(v).toLocaleString('en-US'));
+  function duration(ms) {
+    if (ms == null) return DASH;
+    return ms < 1000 ? Math.round(ms) + ' ms' : (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+  }
+  const pct = (f, d = 0) => (f == null ? DASH : (f * 100).toFixed(d) + '%');
+  const label = (v) => (v == null || v === '' ? '(none)' : v);
+  function when(ts) {
+    return new Date(ts).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
+  }
+  function day(ts) {
+    return new Date(ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  }
+  function bucketLabel(t, bucket, long) {
+    const d = new Date(t);
+    if (bucket === 'hour') {
+      const opts = long ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' } : { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' };
+      return d.toLocaleString(undefined, opts) + (long ? ' UTC' : '');
+    }
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) + (long ? ' (UTC day)' : '');
+  }
+
+  async function get(path) {
+    const res = await fetch(API + path, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(path + ' returned HTTP ' + res.status);
+    return res.json();
+  }
+
+  // ---- Controls ----
+  function segmented(el, options, current, onPick) {
+    fill(el, options.map(([value, text]) =>
+      h('button', { type: 'button', 'aria-pressed': String(value === current), onclick: () => onPick(value) }, text)));
+  }
+  function renderControls() {
+    segmented($('range'), RANGES, state.range, (v) => { state.range = v; renderControls(); refresh(); });
+    segmented($('dimension'), DIMENSIONS, state.by, (v) => { state.by = v; renderControls(); refreshBreakdown(); });
+  }
+  $('theme').addEventListener('click', () => {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+    try { localStorage.setItem('llmledger-theme', root.dataset.theme); } catch {}
+  });
+  try {
+    const saved = localStorage.getItem('llmledger-theme');
+    if (saved === 'light' || saved === 'dark') document.documentElement.dataset.theme = saved;
+  } catch {}
+
+  // ---- Summary tiles ----
+  function tile(name, value, sub) {
+    return h('div', { class: 'tile' }, h('div', { class: 'label' }, name), h('div', { class: 'value' }, value), h('div', { class: 'sub' }, sub || '\u00a0'));
+  }
+  function renderSummary(sum) {
+    const errRate = sum.requests ? sum.errors / sum.requests : null;
+    fill($('tiles'),
+      tile('Spend', money(sum.cost_usd), sum.requests ? money(sum.cost_usd == null ? null : sum.cost_usd / sum.requests) + ' per request' : ''),
+      tile('Requests', int(sum.requests), sum.requests ? int(sum.errors) + ' failed' : ''),
+      tile('Tokens', compact(sum.input_tokens + sum.cached_tokens + sum.cache_write_tokens + sum.output_tokens),
+        compact(sum.input_tokens + sum.cached_tokens + sum.cache_write_tokens) + ' in \u00b7 ' + compact(sum.output_tokens) + ' out'),
+      tile('Error rate', pct(errRate, 1), sum.cached_tokens ? compact(sum.cached_tokens) + ' cached tokens' : ''),
+      tile('Avg latency', duration(sum.avg_latency_ms), sum.avg_ttfb_ms == null ? '' : duration(sum.avg_ttfb_ms) + ' to first byte (streams)'));
+    const note = $('unpriced');
+    note.hidden = !sum.unpriced_requests;
+    if (sum.unpriced_requests) {
+      fill(note, int(sum.unpriced_requests) + ' request' + (sum.unpriced_requests === 1 ? '' : 's') +
+        ' used a model that is not in ', h('code', {}, 'pricing.json'), '. Their tokens are counted; their cost is unknown and not included in any total.');
+    }
+  }
+
+  // ---- Spend chart: one series, so no legend; hover for exact values ----
+  function niceMax(v) {
+    if (!(v > 0)) return 1;
+    const mag = Math.pow(10, Math.floor(Math.log10(v)));
+    for (const m of [1, 2, 2.5, 5, 10]) if (v <= m * mag) return m * mag;
+    return 10 * mag;
+  }
+  function renderChart() {
+    const box = $('chart');
+    const series = state.series;
+    if (!series) return;
+    const buckets = series.buckets;
+    $('chart-hint').textContent = 'USD per ' + series.bucket + ' (UTC)';
+    if (!buckets.length || !buckets.some((b) => b.requests > 0)) {
+      fill(box, h('div', { class: 'empty' }, 'No requests in this time range yet. Point an SDK at this proxy and they will show up here.'));
+      fill($('chart-table'));
+      return;
+    }
+    const W = Math.max(320, box.clientWidth), H = 220;
+    const m = { top: 10, right: 8, bottom: 24, left: 52 };
+    const iw = W - m.left - m.right, ih = H - m.top - m.bottom;
+    const max = niceMax(Math.max(...buckets.map((b) => b.cost_usd)));
+    const y = (v) => m.top + ih - (v / max) * ih;
+    const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Bar chart of spend per ' + series.bucket + '. Use "View as table" for exact values.' });
+
+    for (let i = 0; i <= 4; i++) {
+      const v = (max / 4) * i;
+      svg.append(s('line', { class: 'grid', x1: m.left, x2: W - m.right, y1: y(v), y2: y(v) }));
+      const t = s('text', { class: 'axis-text', x: m.left - 8, y: y(v) + 4, 'text-anchor': 'end' });
+      t.textContent = money(v);
+      svg.append(t);
+    }
+
+    const step = iw / buckets.length;
+    const gap = step > 6 ? 2 : step > 3 ? 1 : 0;
+    const bw = Math.max(1, Math.min(28, step - gap));
+    const labelEvery = Math.max(1, Math.ceil(buckets.length / Math.max(2, Math.floor(iw / 76))));
+    const tip = h('div', { class: 'tooltip', hidden: true });
+
+    buckets.forEach((b, i) => {
+      const cx = m.left + step * i + step / 2;
+      const hit = s('rect', { class: 'hit', x: m.left + step * i, y: m.top, width: step, height: ih });
+      const top = y(b.cost_usd), barH = m.top + ih - top;
+      const r = Math.min(4, bw / 2, barH);
+      const x0 = cx - bw / 2;
+      const bar = s('path', {
+        class: 'bar',
+        d: barH <= 0 ? '' : `M${x0},${m.top + ih}V${top + r}Q${x0},${top} ${x0 + r},${top}H${x0 + bw - r}Q${x0 + bw},${top} ${x0 + bw},${top + r}V${m.top + ih}Z`,
+      });
+      const show = () => {
+        fill(tip,
+          h('div', { class: 't-title' }, bucketLabel(b.t, series.bucket, true)),
+          h('div', { class: 't-row' }, h('span', {}, h('span', { class: 'key' }), 'Spend'), h('b', {}, money(b.cost_usd))),
+          h('div', { class: 't-row' }, h('span', {}, 'Requests'), h('b', {}, int(b.requests))),
+          h('div', { class: 't-row' }, h('span', {}, 'Failed'), h('b', {}, int(b.errors))));
+        tip.hidden = false;
+        const left = Math.min(Math.max(0, cx - tip.offsetWidth / 2), W - tip.offsetWidth);
+        tip.style.left = left + 'px';
+        tip.style.top = Math.max(0, top - tip.offsetHeight - 8) + 'px';
+      };
+      hit.addEventListener('pointerenter', show);
+      hit.addEventListener('pointermove', show);
+      hit.addEventListener('pointerleave', () => { tip.hidden = true; });
+      svg.append(hit, bar);
+      if (i % labelEvery === 0) {
+        const t = s('text', { class: 'axis-text', x: cx, y: H - 6, 'text-anchor': 'middle' });
+        t.textContent = bucketLabel(b.t, series.bucket, false);
+        svg.append(t);
+      }
+    });
+    fill(box, svg, tip);
+
+    fill($('chart-table'), h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, series.bucket === 'hour' ? 'Hour (UTC)' : 'Day (UTC)'), h('th', { class: 'num' }, 'Spend'), h('th', { class: 'num' }, 'Requests'), h('th', { class: 'num' }, 'Failed'))),
+      h('tbody', {}, buckets.slice().reverse().map((b) => h('tr', {},
+        h('td', {}, bucketLabel(b.t, series.bucket, true)), h('td', { class: 'num' }, money(b.cost_usd)), h('td', { class: 'num' }, int(b.requests)), h('td', { class: 'num' }, int(b.errors)))))));
+  }
+  new ResizeObserver(() => renderChart()).observe($('chart'));
+
+  // ---- Breakdown ----
+  function renderBreakdown(data) {
+    const rows = data.rows;
+    if (!rows.length) return fill($('breakdown'), h('div', { class: 'empty' }, 'Nothing to break down in this time range.'));
+    const total = rows.reduce((a, r) => a + (r.cost_usd || 0), 0);
+    const heading = DIMENSIONS.find((d) => d[0] === data.by)[1];
+    fill($('breakdown'), h('table', {},
+      h('thead', {}, h('tr', {},
+        h('th', {}, heading), h('th', { class: 'num' }, 'Spend'), h('th', {}, 'Share of spend'),
+        h('th', { class: 'num' }, 'Requests'), h('th', { class: 'num' }, 'Tokens in / out'), h('th', { class: 'num' }, 'Failed'), h('th', { class: 'num' }, 'Avg latency'))),
+      h('tbody', {}, rows.map((r) => {
+        const share = total > 0 && r.cost_usd != null ? r.cost_usd / total : null;
+        return h('tr', {},
+          h('td', { class: 'name' + (r.key == null ? ' dim' : ''), title: label(r.key) }, label(r.key)),
+          h('td', { class: 'num', title: r.unpriced_requests ? r.unpriced_requests + ' request(s) could not be priced' : null }, money(r.cost_usd) + (r.unpriced_requests && r.cost_usd != null ? '*' : '')),
+          h('td', {}, share == null ? h('span', { class: 'dim' }, DASH) : h('div', { class: 'share' },
+            h('div', { class: 'track' }, h('div', { class: 'fill', style: 'width:' + (share * 100).toFixed(1) + '%' })),
+            h('span', { class: 'pct' }, pct(share)))),
+          h('td', { class: 'num' }, int(r.requests)),
+          h('td', { class: 'num' }, compact(r.input_tokens + r.cached_tokens + r.cache_write_tokens) + ' / ' + compact(r.output_tokens)),
+          h('td', { class: 'num' }, int(r.errors)),
+          h('td', { class: 'num' }, duration(r.avg_latency_ms)));
+      }))),
+      rows.some((r) => r.unpriced_requests && r.cost_usd != null) ? h('p', { class: 'note' }, '* excludes requests whose model has no price entry.') : null);
+  }
+
+  // ---- Budgets ----
+  function renderBudgets(data) {
+    $('budget-month').textContent = 'Month to date, ' + data.month + ' (UTC)';
+    if (!data.budgets.length) {
+      return fill($('budgets'), h('div', { class: 'empty' }, 'No budgets configured. Add ', h('code', {}, '"budgets": { "my-feature": 100 }'), ' to your config file to track monthly spend per feature.'));
+    }
+    fill($('budgets'), data.budgets.map((b) => {
+      const cls = b.over ? 'over' : b.used >= 0.8 ? 'warn' : '';
+      const stateText = b.over ? '\u25B2 Over budget \u00b7 ' + pct(b.used) + ' used' : b.used >= 0.8 ? '\u25CF Close to budget \u00b7 ' + pct(b.used) + ' used' : pct(b.used) + ' used';
+      return h('div', { class: 'budget' },
+        h('div', { class: 'row' }, h('span', { class: 'who', title: b.feature }, b.feature === '*' ? 'All traffic' : b.feature), h('span', { class: 'amt' }, money(b.spent_usd) + ' of ' + money(b.budget_usd))),
+        h('div', { class: 'meter ' + cls, role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(Math.min(b.used, 1) * 100)), 'aria-label': 'Budget used' },
+          h('div', { style: 'width:' + Math.min(100, b.used * 100).toFixed(1) + '%' })),
+        h('div', { class: 'state' }, stateText));
+    }));
+  }
+
+  // ---- Prompt versions / regressions ----
+  const METRIC_NAMES = { latency: 'latency', output_tokens: 'output tokens', error_rate: 'error rate', cost: 'cost / request' };
+  function flagText(f) {
+    const size = f.metric === 'error_rate' ? '+' + (f.change * 100).toFixed(1) + ' pts' : '+' + (f.change * 100).toFixed(0) + '%';
+    return METRIC_NAMES[f.metric] + ' ' + size;
+  }
+  function statusCell(v) {
+    if (v.status === 'regressed') return v.flags.map((f) => h('span', { class: 'badge bad', title: 'Compared with ' + v.compared_to }, h('i', {}, '\u25B2'), flagText(f)));
+    if (v.status === 'ok') return h('span', { class: 'badge good', title: 'Compared with ' + v.compared_to }, h('i', {}, '\u2713'), 'no regression');
+    if (v.status === 'baseline') return h('span', { class: 'badge muted' }, 'baseline');
+    return h('span', { class: 'badge muted' }, 'not enough data');
+  }
+  function renderRegressions(data) {
+    const th = data.thresholds;
+    $('regression-hint').textContent = 'A version is a distinct system prompt. Each is compared with the previous one once both have ' + th.minRequests + '+ requests.';
+    const multi = data.features.filter((f) => f.versions.length > 1);
+    const single = data.features.length - multi.length;
+    if (!multi.length) {
+      return fill($('regressions'), h('div', { class: 'empty' },
+        data.features.length ? 'Every feature has had a single prompt version in this time range, so there is nothing to compare yet.'
+          : 'No attributed requests yet. Send an ', h('code', {}, 'x-ledger-feature'), ' header and a system prompt to track prompt versions.'));
+    }
+    fill($('regressions'), multi.map((f) => h('div', { class: 'feature' },
+      h('h3', {}, f.feature, f.regressed ? h('span', { class: 'badge bad' }, h('i', {}, '\u25B2'), 'latest version regressed') : null),
+      h('div', { class: 'table-wrap' }, h('table', {},
+        h('thead', {}, h('tr', {},
+          h('th', {}, 'Version'), h('th', {}, 'First seen'), h('th', { class: 'num' }, 'Requests'), h('th', { class: 'num' }, 'Avg latency'),
+          h('th', { class: 'num' }, 'Avg output tokens'), h('th', { class: 'num' }, 'Error rate'), h('th', { class: 'num' }, 'Cost / request'), h('th', {}, 'Compared with previous'))),
+        h('tbody', {}, f.versions.slice().reverse().map((v) => h('tr', {},
+          h('td', { class: 'mono', title: v.models.join(', ') }, v.fingerprint),
+          h('td', { class: 'dim' }, day(v.first_seen)),
+          h('td', { class: 'num' }, int(v.requests)),
+          h('td', { class: 'num' }, duration(v.avg_latency_ms)),
+          h('td', { class: 'num' }, int(v.avg_output_tokens)),
+          h('td', { class: 'num' }, pct(v.error_rate, 1)),
+          h('td', { class: 'num' }, money(v.cost_per_request)),
+          h('td', { class: 'wrap' }, statusCell(v))))))))),
+      single ? h('p', { class: 'note' }, single + ' other feature' + (single === 1 ? ' has' : 's have') + ' a single prompt version.') : null);
+  }
+
+  // ---- Recent requests ----
+  function renderRequests(data) {
+    if (!data.rows.length) return fill($('requests'), h('div', { class: 'empty' }, 'No requests recorded yet.'));
+    fill($('requests'), h('table', {},
+      h('thead', {}, h('tr', {},
+        h('th', {}, 'Time'), h('th', {}, 'Feature'), h('th', {}, 'User'), h('th', {}, 'Model'), h('th', {}, 'Status'),
+        h('th', { class: 'num' }, 'Latency'), h('th', { class: 'num', title: 'Time to first byte (streamed responses)' }, 'TTFB'), h('th', { class: 'num' }, 'In'), h('th', { class: 'num' }, 'Cached'),
+        h('th', { class: 'num' }, 'Out'), h('th', { class: 'num' }, 'Cost'), h('th', {}, 'Prompt'))),
+      h('tbody', {}, data.rows.map((r) => {
+        const failed = r.status >= 400 || (r.error && r.error !== 'client_closed');
+        return h('tr', {},
+          h('td', { class: 'dim' }, when(r.ts)),
+          h('td', { class: 'name' + (r.feature == null ? ' dim' : ''), title: label(r.feature) }, label(r.feature)),
+          h('td', { class: 'name' + (r.user == null ? ' dim' : ''), title: label(r.user) }, label(r.user)),
+          h('td', { class: 'name', title: r.provider + ' ' + r.endpoint }, label(r.model)),
+          h('td', {}, failed
+            ? h('span', { class: 'badge bad', title: r.error || '' }, h('i', {}, '\u25B2'), r.status + (r.error ? ' ' + r.error : ''))
+            : h('span', { title: r.error || '' }, r.status + (r.stream ? ' stream' : '') + (r.error ? ' (' + r.error + ')' : ''))),
+          h('td', { class: 'num' }, duration(r.latency_ms)),
+          h('td', { class: 'num' }, duration(r.ttfb_ms)),
+          h('td', { class: 'num' }, int(r.input_tokens)),
+          h('td', { class: 'num' }, int(r.cached_tokens)),
+          h('td', { class: 'num' }, int(r.output_tokens)),
+          h('td', { class: 'num', title: r.cost_usd == null && r.output_tokens != null ? 'No price entry for this model' : null }, money(r.cost_usd)),
+          h('td', { class: 'mono dim' }, r.fingerprint || DASH));
+      }))));
+  }
+
+  // ---- Loading ----
+  async function refreshBreakdown() {
+    renderBreakdown(await get('breakdown?by=' + state.by + '&since=' + state.range));
+  }
+  let loading = false;
+  async function refresh() {
+    if (loading) return;
+    loading = true;
+    const q = 'since=' + state.range;
+    try {
+      const [sum, series, brk, budgets, reg, recent] = await Promise.all([
+        get('summary?' + q), get('timeseries?' + q), get('breakdown?by=' + state.by + '&' + q),
+        get('budgets'), get('regressions?' + q), get('requests?limit=50'),
+      ]);
+      state.series = series;
+      renderSummary(sum); renderChart(); renderBreakdown(brk); renderBudgets(budgets); renderRegressions(reg); renderRequests(recent);
+      fill($('error'));
+      $('status').textContent = 'Updated ' + new Date().toLocaleTimeString();
+    } catch (err) {
+      fill($('error'), h('div', { class: 'error-banner', role: 'alert' }, 'Could not load ledger data: ' + err.message));
+    } finally {
+      loading = false;
+    }
+  }
+
+  renderControls();
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+})();
+</script>
+</body>
+</html>

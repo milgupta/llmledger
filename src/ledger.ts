@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type http from 'node:http';
 import { budgetReport } from './budgets.ts';
 import type { Config } from './config.ts';
@@ -23,6 +24,23 @@ export interface LedgerContext {
 }
 
 class BadRequest extends Error {}
+
+/** The dashboard is one static file with inline CSS and JS; it only talks to /_ledger/api. */
+const DASHBOARD_HTML = readFileSync(new URL('./dashboard.html', import.meta.url));
+
+const DASHBOARD_PATHS = new Set(['/', '/_ledger', '/_ledger/']);
+
+const DASHBOARD_HEADERS = {
+  'content-type': 'text/html; charset=utf-8',
+  'content-length': DASHBOARD_HTML.length,
+  'cache-control': 'no-cache',
+  // Inline assets only, same-origin fetches only, no framing.
+  'content-security-policy':
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; " +
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'no-referrer',
+};
 
 function sinceParam(params: URLSearchParams, fallback: string, now: number): number {
   try {
@@ -116,7 +134,7 @@ function api(ctx: LedgerContext, path: string, params: URLSearchParams): unknown
 }
 
 /**
- * Serve `/_ledger/...`. Returns false if the path is not a ledger path, so the
+ * Serve the dashboard (`/`, `/_ledger`) and `/_ledger/api/...`. Returns false if the path is not a ledger path, so the
  * caller can fall through to its own 404.
  */
 export function handleLedger(
@@ -126,7 +144,8 @@ export function handleLedger(
   res: http.ServerResponse,
 ): boolean {
   const path = url.pathname;
-  if (!path.startsWith('/_ledger/api/')) return false;
+  const isDashboard = DASHBOARD_PATHS.has(path);
+  if (!isDashboard && !path.startsWith('/_ledger/api/')) return false;
 
   if (!authorised(ctx.config, req)) {
     res.writeHead(401, { 'www-authenticate': 'Basic realm="llmledger", charset="UTF-8"' });
@@ -135,6 +154,12 @@ export function handleLedger(
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     sendJson(res, 405, { error: { message: 'The ledger API is read-only (GET).' } });
+    return true;
+  }
+
+  if (isDashboard) {
+    res.writeHead(200, DASHBOARD_HEADERS);
+    res.end(req.method === 'HEAD' ? undefined : DASHBOARD_HTML);
     return true;
   }
 
