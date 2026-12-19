@@ -8,6 +8,7 @@ import type { Provider, RequestRecord, Store } from './db.ts';
 import { fingerprintRequest } from './fingerprint.ts';
 import { costFor } from './pricing.ts';
 import type { PricingTable } from './pricing.ts';
+import { StreamSink } from './sse.ts';
 import { EMPTY_INFO, infoFromJson, isObject } from './usage.ts';
 import type { ResponseInfo } from './usage.ts';
 
@@ -251,6 +252,10 @@ class ResponseTap {
 
 interface Outcome {
   status: number;
+  /** True when the upstream answered with an event stream. */
+  stream: boolean;
+  /** Milliseconds from request arrival to the first response body byte. */
+  ttfbMs: number | null;
   /** Transport-level failure tag, if any. */
   error: string | null;
   info: ResponseInfo;
@@ -275,17 +280,27 @@ function forward(
   req: http.IncomingMessage,
   res: http.ServerResponse,
   body: Buffer,
+  t0: number,
 ): Promise<Outcome> {
   return new Promise((resolve) => {
     let settled = false;
     let status = 0;
+    let stream = false;
+    let ttfbMs: number | null = null;
     let tap: ResponseTap | null = null;
 
     const settle = async (error: string | null): Promise<void> => {
       if (settled) return;
       settled = true;
       const finished = tap ? await tap.finish() : { info: EMPTY_INFO, body: null };
-      resolve({ status: status || 499, error, info: finished.info, responseBody: finished.body });
+      resolve({
+        status: status || 499,
+        stream,
+        ttfbMs,
+        error,
+        info: finished.info,
+        responseBody: finished.body,
+      });
     };
 
     const target = buildTarget(ctx.config.upstreams[route.provider], route.rest, search);
@@ -295,8 +310,9 @@ function forward(
       { method: req.method, headers: upstreamHeaders(req.headers, body.length) },
       (upstreamRes) => {
         status = upstreamRes.statusCode ?? 502;
+        stream = /^text\/event-stream/i.test(String(upstreamRes.headers['content-type'] ?? ''));
         tap = new ResponseTap(
-          new JsonSink(route.provider),
+          stream ? new StreamSink(route.provider) : new JsonSink(route.provider),
           String(upstreamRes.headers['content-encoding'] ?? ''),
           ctx.config.storeBodies,
         );
@@ -306,8 +322,10 @@ function forward(
 
         const activeTap = tap;
         upstreamRes.on('data', (chunk: Buffer) => {
+          if (ttfbMs === null) ttfbMs = performance.now() - t0;
           activeTap.push(chunk);
-          // Relay immediately; only pause the upstream if the caller is slow.
+          // Relay each chunk as soon as it arrives (this is what keeps SSE
+          // streaming); only pause the upstream if the caller is slow to read.
           if (!res.write(chunk)) {
             upstreamRes.pause();
             res.once('drain', () => upstreamRes.resume());
@@ -395,7 +413,7 @@ export async function proxyRequest(
   const requestModel =
     isObject(requestJson) && typeof requestJson['model'] === 'string' ? requestJson['model'] : null;
 
-  const outcome = await forward(ctx, route, search, req, res, body);
+  const outcome = await forward(ctx, route, search, req, res, body, t0);
   const latencyMs = performance.now() - t0;
 
   if (!ctx.config.quiet) {
@@ -411,6 +429,7 @@ export async function proxyRequest(
   if (req.method !== 'POST') return;
 
   const { info } = outcome;
+  const stream = outcome.stream || (isObject(requestJson) && requestJson['stream'] === true);
   const record: RequestRecord = {
     ts,
     provider: route.provider,
@@ -420,9 +439,9 @@ export async function proxyRequest(
     user,
     status: outcome.status,
     error: outcome.error ?? info.error ?? (outcome.status >= 400 ? `http_${outcome.status}` : null),
-    stream: false,
+    stream,
     latency_ms: latencyMs,
-    ttfb_ms: null,
+    ttfb_ms: stream ? outcome.ttfbMs : null,
     input_tokens: info.usage?.input_tokens ?? null,
     output_tokens: info.usage?.output_tokens ?? null,
     cached_tokens: info.usage?.cached_tokens ?? null,
