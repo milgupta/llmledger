@@ -11,7 +11,7 @@ export const IS_ERROR_SQL = `(status >= 400 OR (error IS NOT NULL AND error <> '
 /** Aggregate columns shared by the summary and breakdown queries. */
 const AGGREGATES = `
   COUNT(*)                                            AS requests,
-  SUM(cost_usd)                                       AS cost_usd,
+  ROUND(SUM(cost_usd), 9)                             AS cost_usd,
   COALESCE(SUM(input_tokens), 0)                      AS input_tokens,
   COALESCE(SUM(output_tokens), 0)                     AS output_tokens,
   COALESCE(SUM(cached_tokens), 0)                     AS cached_tokens,
@@ -109,7 +109,7 @@ export function timeseries(
     .prepare(
       `SELECT (ts / ${bucket}) * ${bucket} AS t,
               COUNT(*) AS requests,
-              COALESCE(SUM(cost_usd), 0) AS cost_usd,
+              ROUND(COALESCE(SUM(cost_usd), 0), 9) AS cost_usd,
               COALESCE(SUM(input_tokens), 0) AS input_tokens,
               COALESCE(SUM(output_tokens), 0) AS output_tokens,
               COALESCE(SUM(${IS_ERROR_SQL}), 0) AS errors

@@ -140,7 +140,8 @@ test('HTTP API reports what was proxied', async (t) => {
 
   const s = await get('summary?since=1h');
   assert.equal(s.requests, 3);
-  assert.ok(close(s.cost_usd, 3 * 0.002)); // each: 1000 * $1/M + 500 * $2/M
+  // each: 1000 * $1/M + 500 * $2/M. Sums are rounded to 1e-9 USD, so no float noise.
+  assert.equal(s.cost_usd, 0.006);
   assert.equal(s.input_tokens, 3000);
 
   const b = await get('breakdown?by=feature&since=1h');
