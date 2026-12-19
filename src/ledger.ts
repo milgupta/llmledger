@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import type http from 'node:http';
+import { budgetReport } from './budgets.ts';
 import type { Config } from './config.ts';
 import type { Store } from './db.ts';
 import { sendJson } from './proxy.ts';
@@ -99,6 +100,8 @@ function api(ctx: LedgerContext, path: string, params: URLSearchParams): unknown
       features: analyseRegressions(db, since, ctx.config.regression),
     };
   }
+
+  if (path === 'budgets') return budgetReport(db, ctx.config.budgets, now);
 
   const single = /^requests\/(\d+)$/.exec(path);
   if (single) {

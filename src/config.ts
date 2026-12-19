@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+import type { Budgets } from './budgets.ts';
 import { DEFAULT_THRESHOLDS } from './regression.ts';
 import type { RegressionThresholds } from './regression.ts';
 
@@ -26,6 +27,8 @@ export interface Config {
   dashboardToken: string | null;
   /** Thresholds for flagging a prompt version as worse than its predecessor. */
   regression: RegressionThresholds;
+  /** Monthly USD budgets per feature (`*` = all traffic). Reported, never enforced. */
+  budgets: Budgets;
 }
 
 /** pricing.json shipped at the package root (one level above src/ or dist/). */
@@ -46,5 +49,6 @@ export function defaultConfig(): Config {
     quiet: false,
     dashboardToken: null,
     regression: { ...DEFAULT_THRESHOLDS },
+    budgets: {},
   };
 }
