@@ -387,6 +387,11 @@ export async function proxyRequest(
   const ts = Date.now();
   const t0 = performance.now();
 
+  // A socket error on either side is handled through 'close' below; without a
+  // listener an 'error' event would be thrown and take the whole process down.
+  req.on('error', () => {});
+  res.on('error', () => {});
+
   // Read attribution up front. These headers are dropped before forwarding.
   const feature = attribution(req.headers['x-ledger-feature']);
   const user = attribution(req.headers['x-ledger-user']);
