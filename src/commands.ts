@@ -6,10 +6,11 @@ import { Store } from './db.ts';
 import { loadPricing } from './pricing.ts';
 import { BREAKDOWN_DIMENSIONS, breakdown, isDimension, summary } from './queries.ts';
 import type { Aggregate } from './queries.ts';
+import { prune } from './prune.ts';
 import { reprice } from './reprice.ts';
 import { createApp } from './server.ts';
 import { formatInt, formatMs, formatUsd, renderTable } from './table.ts';
-import { parseSince } from './time.ts';
+import { parseSince, startOfUtcMonth } from './time.ts';
 
 const HELP = `llmledger - a self-hosted ledger for LLM API spend
 
@@ -17,6 +18,7 @@ Usage:
   llmledger start   [options]   Run the proxy and dashboard
   llmledger report  [options]   Print a spend table from the ledger database
   llmledger reprice [options]   Recompute stored costs from the current pricing file
+  llmledger prune   [options]   Delete old requests from the ledger database
 
 Common options:
   --db <path>          SQLite database file            (default: llmledger.db)
@@ -38,6 +40,11 @@ report:
 
 reprice:
   --since <span>       Only reprice requests newer than this    (default: all)
+
+prune:
+  --older-than <span>  Delete requests older than this: 90d, 12w, or an ISO date (required)
+  --bodies-only        Only delete stored bodies; keep the requests themselves
+  --dry-run            Show what would be deleted without deleting it
 
   -h, --help           Show this help
   -v, --version        Show the version
@@ -64,6 +71,9 @@ const OPTIONS = {
   since: { type: 'string' },
   by: { type: 'string' },
   json: { type: 'boolean' },
+  'older-than': { type: 'string' },
+  'bodies-only': { type: 'boolean' },
+  'dry-run': { type: 'boolean' },
 } as const;
 
 type Flags = ReturnType<typeof parseFlags>['values'];
@@ -218,6 +228,35 @@ function repriceCommand(flags: Flags, io: Io): number {
   }
 }
 
+function pruneCommand(flags: Flags, io: Io): number {
+  const olderThan = flags['older-than'];
+  if (olderThan === undefined) throw new Error('prune needs --older-than, e.g. --older-than 90d');
+  // parseSince reads "all" as the beginning of time, which here would quietly delete nothing.
+  if (olderThan.trim().toLowerCase() === 'all') throw new Error('--older-than needs a time span or a date, not "all"');
+  const now = Date.now();
+  const cutoff = parseSince(olderThan, now);
+  if (cutoff > now) throw new Error(`--older-than ${olderThan} is in the future`);
+
+  const bodiesOnly = flags['bodies-only'] ?? false;
+  const dryRun = flags['dry-run'] ?? false;
+  const store = openExisting(configFromFlags(flags));
+  try {
+    const result = prune(store.db, cutoff, { bodiesOnly, dryRun });
+    const bodies = `${formatInt(result.bodies)} stored body record(s)`;
+    io.out(
+      `${dryRun ? 'Would delete' : 'Deleted'} ` +
+        (bodiesOnly ? bodies : `${formatInt(result.requests)} request(s) and ${bodies}`) +
+        ` from before ${new Date(cutoff).toISOString()}.`,
+    );
+    if (!bodiesOnly && cutoff > startOfUtcMonth(now)) {
+      io.err('warning: the cutoff is inside the current month, so month-to-date budget figures will be too low.');
+    }
+    return 0;
+  } finally {
+    store.close();
+  }
+}
+
 /** Run the CLI. Returns the process exit code. */
 export async function run(argv: string[], io: Io): Promise<number> {
   let parsed: ReturnType<typeof parseFlags>;
@@ -250,6 +289,8 @@ export async function run(argv: string[], io: Io): Promise<number> {
         return report(flags, io);
       case 'reprice':
         return repriceCommand(flags, io);
+      case 'prune':
+        return pruneCommand(flags, io);
       default:
         io.err(`llmledger: unknown command "${command}". Run "llmledger --help" for usage.`);
         return 2;

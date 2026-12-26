@@ -149,6 +149,7 @@ llmledger start   [--port 4141] [--host 127.0.0.1] [--db llmledger.db]
                   [--pricing pricing.json] [--config FILE] [--store-bodies] [--quiet]
 llmledger report  [--since 7d] [--by feature|user|model|provider] [--db FILE] [--json]
 llmledger reprice [--since all] [--db FILE] [--pricing FILE]
+llmledger prune   --older-than 90d [--bodies-only] [--dry-run] [--db FILE]
 ```
 
 `report` prints a table like this (this one is from the smoke run described
@@ -171,6 +172,27 @@ TOTAL                             6  $0.00361*  3,200   1,200     750       1   
 ```
 
 `--since` accepts `30m`, `24h`, `7d`, `2w`, `all`, or an ISO date.
+
+### Deleting old data
+
+Rows accumulate until you delete them. `prune` removes every request older than
+a span or date, together with its stored bodies:
+
+```sh
+llmledger prune --older-than 90d --dry-run      # show what would go
+llmledger prune --older-than 90d                # delete it
+llmledger prune --older-than 7d --bodies-only   # drop bodies, keep the spend history
+```
+
+It can run while the proxy is running, and suits a cron job. Two things to know:
+
+- Pruned requests disappear from every report. A cutoff inside the current month
+  also lowers the month-to-date budget figures; `prune` warns when that applies.
+- Deleted content is overwritten in the database, but the file does not shrink:
+  SQLite reuses the space for new rows. To return it to the disk, stop the proxy
+  and run `VACUUM` with any SQLite client. While the proxy is running, deleted
+  text can also remain in the `-wal` file next to the database until SQLite
+  recycles it; stopping the proxy cleanly removes that file.
 
 ## Configuration
 
@@ -420,8 +442,8 @@ accordingly. Headers are still not stored.
   relayed untouched but not analysed (no tokens, no cost).
 - **`reprice` cannot tell 5-minute from 1-hour Anthropic cache writes**, since
   only the total is stored; it prices all of them at the 5-minute rate.
-- **No retention policy.** Rows accumulate until you delete them, for example
-  `DELETE FROM requests WHERE ts < strftime('%s','now','-90 days') * 1000;`.
+- **No automatic retention.** Rows accumulate until you run
+  [`llmledger prune`](#deleting-old-data).
 - **One process, one SQLite file.** There is no clustering, and no upstream
   timeout or retry logic: the caller's own timeout governs.
 - **Azure OpenAI, Bedrock and Vertex are not supported** (different paths and auth).
@@ -457,6 +479,7 @@ Source layout:
 | `src/queries.ts`, `src/budgets.ts` | Aggregations behind the API |
 | `src/ledger.ts`, `src/dashboard.html` | JSON API and dashboard |
 | `src/db.ts` | SQLite schema and writes |
+| `src/prune.ts` | Deleting old requests and bodies |
 | `src/config.ts`, `src/commands.ts`, `src/cli.ts` | Configuration and CLI |
 
 ## License
